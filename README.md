@@ -13,7 +13,7 @@
 
 网页与静态资源由 Workers Assets 托管；Worker 提供 `/api/rates`、`/card` 与 `/health`。汇率响应在 Cloudflare Cache API 中缓存 6 小时，缓存按数据中心生效。分享卡片底部网址自动使用当前域名，卡片按 Asia/Shanghai 的生成当天计算。
 
-本地开发需要 Node.js 22 或更新版本：
+本地开发需要 Node.js 22.19 或更新版本：
 
 ```bash
 npm ci
