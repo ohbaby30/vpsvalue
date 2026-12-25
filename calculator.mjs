@@ -11,6 +11,12 @@ const defaultSources = [
 export const xml = value => String(value).replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]);
 
+// Keep in step with money() in public/index.html.
+const grouped = value => value.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,
+  (match, group, at, text) => at < text.indexOf('.') ? ',' : '');
+// SVG text cannot shrink to fit, so derive a size from the text length.
+const fitSize = (text, width, largest) => Math.min(largest, width / (text.length * 0.6)).toFixed(1);
+
 function dateNumber(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('Invalid date');
   const ms = Date.parse(`${value}T00:00:00Z`);
@@ -32,8 +38,12 @@ export function calculateCard(params, tradeDate) {
   const totalValue = money * exchange;
   const remainingValue = totalValue / cycleDays[cycle] * remainingDays;
   if (!Number.isFinite(totalValue) || !Number.isFinite(remainingValue)) throw new Error('Amount too large');
-  return { remainingDays, remainingValue: remainingValue.toFixed(2), totalValue: totalValue.toFixed(2),
-    expiry, trade: tradeDate, renewal: `${money.toFixed(2)} ${currency} / ${cycleNames[cycle]}`, rate: exchange.toFixed(exchange > 0 && exchange < 0.1 ? 6 : 4) };
+  const part = Math.min(1, remainingDays / cycleDays[cycle]), worth = grouped(remainingValue);
+  const renewal = `${grouped(money)} ${currency} / ${cycleNames[cycle]}`;
+  return { worth, total: grouped(totalValue), worthSize: fitSize(worth, 330, 72), daysSize: fitSize(String(remainingDays), 140, 56),
+    litWidth: (part * 360).toFixed(1), percent: Math.round(part * 100),
+    remainingDays, remainingValue: remainingValue.toFixed(2), totalValue: totalValue.toFixed(2),
+    expiry, trade: tradeDate, renewal, renewalSize: fitSize(renewal, 148, 15), rate: exchange.toFixed(exchange > 0 && exchange < 0.1 ? 6 : 4) };
 }
 
 export function today(timeZone) {
