@@ -142,6 +142,7 @@ footer { margin-top: 30px; font-size: 14px; color: #d3daff; }
 
   let quotes = null;      // 汇率返回前为 null
   let ownRate = false;    // 用户手动填写后，不再自动覆盖
+  let copyReset;          // 按钮文字复原的计时器
   let shareQuery = null;  // 与票面结果对应的分享参数
 
   // 以下两个格式与 calculator.mjs 保持一致，页面和卡片才会显示相同数字。
@@ -221,7 +222,11 @@ footer { margin-top: 30px; font-size: 14px; color: #d3daff; }
   }
 
   async function copyText(text) {
-    try { await navigator.clipboard.writeText(text); return true; } catch { /* 非 HTTPS 页面没有剪贴板接口，改用下面的方式。 */ }
+    // 非 HTTPS 页面没有剪贴板接口，部分内置浏览器则一直不返回结果，这两种情况都改用下面的方式。
+    try {
+      await Promise.race([navigator.clipboard.writeText(text), new Promise((_, reject) => setTimeout(reject, 600))]);
+      return true;
+    } catch { /* 继续尝试备用方式。 */ }
     const box = Object.assign(document.createElement('textarea'), { value: text });
     box.style.cssText = 'position:fixed;opacity:0';
     document.body.append(box);
@@ -244,7 +249,13 @@ footer { margin-top: 30px; font-size: 14px; color: #d3daff; }
   });
   $('open').addEventListener('click', () => window.open(cardUrl(), '_blank'));
   $('copy').addEventListener('click', async () => {
+    const button = $('copy');
+    clearTimeout(copyReset);
+    button.textContent = '正在复制…';
     const copied = await copyText(`![VPS 剩余价值](${cardUrl()})`);
+    button.textContent = copied ? '✓ 已复制' : '复制失败';
+    clearTimeout(copyReset);
+    copyReset = setTimeout(() => { button.textContent = '复制分享卡片'; }, 2000);
     $('message').textContent = copied ? '已复制 Markdown，可直接粘贴到论坛或文档' : '复制失败，请点“打开”后手动复制网址';
   });
 
