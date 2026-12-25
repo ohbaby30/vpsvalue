@@ -186,17 +186,6 @@
     .calculate-btn:active {
         transform: scale(0.98);
     }
-    .calculate-btn:disabled {
-        background-color: var(--color-text-subtle);
-        cursor: not-allowed;
-    }
-    .rotating {
-        animation: rotate 1s linear infinite;
-    }
-    @keyframes rotate {
-        from { transform: rotate(0deg); }
-        to { transform: rotate(360deg); }
-    }
     /* --- Results Section --- */
     .results-container {
         margin-top: 2rem;
@@ -355,7 +344,7 @@
                         <label for="exchange_rate">外币汇率 (CNY)</label>
                         <div class="input-wrapper">
                             <svg class="input-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm.75-13a.75.75 0 00-1.5 0v1.516a23.03 23.03 0 00-3.32.134.75.75 0 00-.546.883 11.5 11.5 0 006.732 0 .75.75 0 00-.546-.883 23.03 23.03 0 00-3.32-.134V5zm-2.113 4.072A.75.75 0 007.5 9.83v2.856a.75.75 0 001.26.556 12.03 12.03 0 003.48 0 .75.75 0 001.26-.556V9.83a.75.75 0 00-1.147-.658 13.532 13.532 0 01-3.746 0z" clip-rule="evenodd" /></svg>
-                            <input type="number" id="exchange_rate" name="exchange_rate" required value="0.000" min="0.000" step="0.001" tabindex="2" />
+                            <input type="number" id="exchange_rate" name="exchange_rate" required value="" min="0.000" step="0.001" tabindex="2" />
                         </div>
                         <div id="reference_rate_display" class="reference-rate-display">(正在获取实时汇率...)</div>
                     </div>
@@ -399,14 +388,8 @@
                 </div>
             </div>
             <button id="calculate_btn" class="calculate-btn">
-              <div id="calculate_text">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="20" height="20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1.363-8.363a.75.75 0 010 1.06l-2.75 2.75a.75.75 0 01-1.06-1.06l2.75-2.75a.75.75 0 011.06 0zM12.81 7.19a.75.75 0 011.06 1.06L9.62 12.5a.75.75 0 01-1.06-1.06l4.25-4.25z" clip-rule="evenodd" /></svg>
-                <span>计算剩余价值</span>
-              </div>
-              <div id="calculate_loading" style="display: none;">
-                <svg class="rotating" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" width="20" height="20"> <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0011.664 0l3.18-3.185m-14.942-2.553a2.25 2.25 0 012.25-2.25 2.25 2.25 0 012.25 2.25M15.75 15.75a2.25 2.25 0 10-4.5 0 2.25 2.25 0 004.5 0z" /></svg>
-                <span>正在计算...</span>
-              </div>
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="20" height="20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1.363-8.363a.75.75 0 010 1.06l-2.75 2.75a.75.75 0 01-1.06-1.06l2.75-2.75a.75.75 0 011.06 0zM12.81 7.19a.75.75 0 011.06 1.06L9.62 12.5a.75.75 0 01-1.06-1.06l4.25-4.25z" clip-rule="evenodd" /></svg>
+              <span>计算剩余价值</span>
             </button>
         </form>
         <div id="results_container" class="results-container">
@@ -453,7 +436,6 @@
                     </div>
                 </button>
             </div>
-            <input id="is_calculated" type="hidden" value="0" />
         </div>
     </div>
     <div id="toast"></div>
@@ -462,22 +444,21 @@
 <script src="/assets/zh.js"></script>
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-    const STATIC_RATES = { "USD": 7.25, "GBP": 9.20, "EUR": 7.85, "JPY": 0.046, "KRW": 0.0053, "HKD": 0.93, "TWD": 0.22, "CAD": 5.30, "SGD": 5.35, "AUD": 4.75, "CNY": 1.0 };
-    let liveRates = {};
+    const STATIC_RATES = { "USD": 6.684, "GBP": 8.547, "EUR": 7.154, "JPY": 0.04128, "KRW": 0.005011, "HKD": 0.8529, "TWD": 0.2027, "CAD": 4.660, "SGD": 5.145, "AUD": 4.356, "CNY": 1.0 };
+    const STATIC_RATES_DATE = "2026-12-25";
+    let rates = null; // null until the rate request settles
+    let rateEdited = false;
+    let calculatedInputs = null; // inputs behind the displayed result; sharing uses these
     const CYCLE_DAYS_MAP = { 'monthly': 365.25 / 12, 'quarterly': 365.25 / 4, 'semiannually': 365.25 / 2, 'annually': 365.25, 'biennially': 365.25 * 2, 'triennially': 365.25 * 3, 'quinquennially': 365.25 * 5 };
     const CYCLE_NAMES_MAP = { 'monthly': '月', 'quarterly': '季', 'semiannually': '半年', 'annually': '年', 'biennially': '两年', 'triennially': '三年', 'quinquennially': '五年' };
     
     const form = document.getElementById("frm");
-    const calculateBtn = document.getElementById("calculate_btn");
-    const calculateText = document.getElementById("calculate_text");
-    const calculateLoading = document.getElementById("calculate_loading");
     const currencyCodeSelect = document.getElementById("currency_code");
     const referenceRateDisplay = document.getElementById("reference_rate_display");
     const exchangeRateInput = document.getElementById("exchange_rate");
     const renewMoneyInput = document.getElementById("renew_money");
     const paymentCycleSelect = document.getElementById("payment_cycle");
     const resultsContainer = document.getElementById("results_container");
-    const isCalculatedInput = document.getElementById("is_calculated");
     const viewBtn = document.getElementById("view_btn");
     const copyBtn = document.getElementById("copy_btn");
     const allFormInputs = document.querySelectorAll("#frm input, #frm select");
@@ -496,23 +477,28 @@ document.addEventListener("DOMContentLoaded", function () {
         setTimeout(() => { toastContainer.removeChild(toast); }, 4000);
     }
 
-    function toggleLoading(show) {
-        calculateText.style.display = show ? "none" : "flex";
-        calculateLoading.style.display = show ? "flex" : "none";
-        calculateBtn.disabled = show;
-    }
-
     async function copyToClipboard(text) {
-        try { await navigator.clipboard.writeText(text); } catch (err) { console.error('Failed to copy: ', err); const textArea = document.createElement("textarea"); textArea.value = text; textArea.style.position = "absolute"; textArea.style.opacity = 0; document.body.appendChild(textArea); textArea.select(); document.execCommand("copy"); document.body.removeChild(textArea); }
+        try { await navigator.clipboard.writeText(text); return true; } catch { /* Fall back below, e.g. on plain HTTP. */ }
+        const textArea = document.createElement("textarea");
+        textArea.value = text;
+        textArea.style.position = "absolute";
+        textArea.style.opacity = 0;
+        document.body.appendChild(textArea);
+        textArea.select();
+        try { return document.execCommand("copy"); } catch { return false; } finally { textArea.remove(); }
     }
 
     function validateAndGetInputs() {
         let isValid = true;
         const inputs = { exchangeRate: exchangeRateInput.value, renewMoney: renewMoneyInput.value, expiryDate: document.getElementById("expiry_date").value, tradeDate: document.getElementById("trade_date").value, currencyCode: currencyCodeSelect.value, paymentCycle: paymentCycleSelect.value };
         allFormInputs.forEach(el => el.classList.remove('error'));
+        if (!inputs.exchangeRate && !rates) { showToast("正在获取汇率，请稍候或手动填写", "tips"); return null; }
         for (const key in inputs) {
             const el = document.getElementById(key.replace(/([A-Z])/g, '_$1').toLowerCase());
             if (!inputs[key] || String(inputs[key]).trim() === "") { const label = document.querySelector(`label[for=${el.id}]`)?.textContent || key; showToast(`${label.replace("(通常无需修改)","").trim()}不能为空`, "error"); el?.classList.add("error"); isValid = false; }
+        }
+        for (const el of [exchangeRateInput, renewMoneyInput]) {
+            if (Number(el.value) < 0) { showToast(`${document.querySelector(`label[for=${el.id}]`).textContent}不能为负数`, "error"); el.classList.add("error"); isValid = false; }
         }
         if (new Date(inputs.tradeDate) > new Date(inputs.expiryDate)) { showToast("交易日期不能晚于到期日期", "error"); document.getElementById("trade_date").classList.add("error"); document.getElementById("expiry_date").classList.add("error"); isValid = false; }
         return isValid ? inputs : null;
@@ -529,63 +515,58 @@ document.addEventListener("DOMContentLoaded", function () {
             if (!data.success) {
                 throw new Error('API response indicates failure.');
             }
-            
-            liveRates = data.rates;
-            liveRates['CNY'] = 1;
 
-            updateReferenceRate();
-
+            rates = { ...data.rates, CNY: 1 };
             const updateTime = new Date(data.last_updated_utc).toLocaleString('zh-CN');
             referenceRateDisplay.textContent = `(实时汇率估算，更新于 ${updateTime})`;
-
         } catch (error) {
             console.error("Failed to fetch live rates:", error);
             showToast("无法加载实时汇率，将使用备用估算值。", "tips");
-            liveRates = { ...STATIC_RATES };
-            updateReferenceRate();
-            referenceRateDisplay.textContent = `(正在使用备用估算汇率)`;
+            rates = STATIC_RATES;
+            referenceRateDisplay.textContent = `(正在使用 ${STATIC_RATES_DATE} 的备用估算汇率)`;
         }
+        // Never replace a rate the user typed while the request was pending.
+        if (!rateEdited) updateReferenceRate();
+    }
+
+    function formatRate(rate) {
+        // Keep in step with calculator.mjs: low-value currencies such as KRW need more decimals.
+        return rate.toFixed(rate > 0 && rate < 0.1 ? 6 : 4);
     }
 
     function updateReferenceRate() {
-        const selectedCurrency = currencyCodeSelect.value;
-        const rate = liveRates[selectedCurrency] || STATIC_RATES[selectedCurrency] || 0;
-        exchangeRateInput.value = rate.toFixed(4);
+        // Left empty until rates arrive, so a calculation can never use a placeholder rate.
+        const rate = currencyCodeSelect.value === "CNY" ? 1 : rates?.[currencyCodeSelect.value];
+        exchangeRateInput.value = rate ? formatRate(rate) : "";
+        rateEdited = false;
     }
 
     function calculate() {
-        toggleLoading(true);
         const inputs = validateAndGetInputs();
-        if (!inputs) { toggleLoading(false); return; }
-        const renewMoney = parseFloat(inputs.renewMoney);
-        const exchangeRate = parseFloat(inputs.exchangeRate);
-        const tradeDate = new Date(inputs.tradeDate); tradeDate.setHours(0, 0, 0, 0);
-        const expiryDate = new Date(inputs.expiryDate); expiryDate.setHours(23, 59, 59, 999);
-        const totalDaysInCycle = CYCLE_DAYS_MAP[inputs.paymentCycle];
+        if (!inputs) return;
+        const renewMoney = Number(inputs.renewMoney);
+        const exchangeRate = Number(inputs.exchangeRate);
+        // Whole UTC days, matching calculator.mjs; local time would add a day across a DST change.
+        const remainingDays = Math.max(0, (Date.parse(inputs.expiryDate) - Date.parse(inputs.tradeDate)) / 86400000 + 1);
         const totalValueCNY = renewMoney * exchangeRate;
-        const msPerDay = 1000 * 60 * 60 * 24;
-        const remainingMs = expiryDate.getTime() - tradeDate.getTime();
-        const remainingDays = Math.max(0, Math.ceil(remainingMs / msPerDay));
-        const remainingValueCNY = (totalValueCNY / totalDaysInCycle) * remainingDays;
-        setTimeout(() => {
-            document.getElementById("output_trade_date").textContent = inputs.tradeDate;
-            document.getElementById("output_exchange_rate").textContent = exchangeRate.toFixed(4);
-            document.getElementById("output_renewal").textContent = `${renewMoney.toFixed(2)} ${inputs.currencyCode} / ${CYCLE_NAMES_MAP[inputs.paymentCycle]}`;
-            document.getElementById("output_remain_days").textContent = `${remainingDays} 天`;
-            document.getElementById("output_expiry_date").textContent = `于 ${inputs.expiryDate} 过期`;
-            document.getElementById("output_remain_value").textContent = remainingValueCNY.toFixed(2);
-            document.getElementById("output_total_value_main").textContent = `总价值: ${totalValueCNY.toFixed(2)} 元`;
-            isCalculatedInput.value = "1";
-            resultsContainer.classList.add('show');
-            resultsContainer.scrollIntoView({ behavior: "smooth", block: "end" });
-            toggleLoading(false);
-        }, 500);
+        const remainingValueCNY = (totalValueCNY / CYCLE_DAYS_MAP[inputs.paymentCycle]) * remainingDays;
+        if (!Number.isFinite(totalValueCNY) || !Number.isFinite(remainingValueCNY)) { showToast("金额或汇率过大", "error"); return; }
+        document.getElementById("output_trade_date").textContent = inputs.tradeDate;
+        document.getElementById("output_exchange_rate").textContent = formatRate(exchangeRate);
+        document.getElementById("output_renewal").textContent = `${renewMoney.toFixed(2)} ${inputs.currencyCode} / ${CYCLE_NAMES_MAP[inputs.paymentCycle]}`;
+        document.getElementById("output_remain_days").textContent = `${remainingDays} 天`;
+        document.getElementById("output_expiry_date").textContent = `于 ${inputs.expiryDate} 过期`;
+        document.getElementById("output_remain_value").textContent = remainingValueCNY.toFixed(2);
+        document.getElementById("output_total_value_main").textContent = `总价值: ${totalValueCNY.toFixed(2)} 元`;
+        calculatedInputs = inputs;
+        resultsContainer.classList.add('show');
+        resultsContainer.scrollIntoView({ behavior: "smooth", block: "end" });
     }
 
     // --- Share Logic --- (RESTORED TO ORIGINAL)
     function generateShareUrl() {
-        if (isCalculatedInput.value !== "1") { showToast("请先计算，再进行分享", "error"); return null; }
-        const params = new URLSearchParams({ amount: renewMoneyInput.value, currency: currencyCodeSelect.value, cycle: paymentCycleSelect.value, expiry: document.getElementById("expiry_date").value, rate: exchangeRateInput.value });
+        if (!calculatedInputs) { showToast("请先计算，再进行分享", "error"); return null; }
+        const params = new URLSearchParams({ amount: calculatedInputs.renewMoney, currency: calculatedInputs.currencyCode, cycle: calculatedInputs.paymentCycle, expiry: calculatedInputs.expiryDate, rate: calculatedInputs.exchangeRate });
         const sharePath = `/card?${params.toString()}`;
         return new URL(sharePath, window.location.href).href;
     }
@@ -593,8 +574,9 @@ document.addEventListener("DOMContentLoaded", function () {
     // --- Event Listeners --- (RESTORED TO ORIGINAL)
     function setupEventListeners() {
         form.addEventListener("submit", (e) => { e.preventDefault(); calculate(); });
-        allFormInputs.forEach(el => { el.addEventListener("change", () => { isCalculatedInput.value = "0"; resultsContainer.classList.remove('show'); el.classList.remove("error"); }); });
+        allFormInputs.forEach(el => { el.addEventListener("change", () => { calculatedInputs = null; resultsContainer.classList.remove('show'); el.classList.remove("error"); }); });
         currencyCodeSelect.addEventListener("change", updateReferenceRate);
+        exchangeRateInput.addEventListener("input", () => { rateEdited = exchangeRateInput.value !== ""; });
         
         viewBtn.addEventListener("click", () => { 
             const url = generateShareUrl(); 
@@ -607,7 +589,7 @@ document.addEventListener("DOMContentLoaded", function () {
             const url = generateShareUrl();
             if (url) {
                 const markdownLink = `![VPS 剩余价值](${url})`;
-                await copyToClipboard(markdownLink);
+                if (!await copyToClipboard(markdownLink)) { showToast("复制失败，请打开分享卡片后手动复制网址", "error"); return; }
                 showToast("Markdown 链接已复制到剪贴板", "success");
                 const defaultIcon = document.getElementById("copy_icon_default");
                 const successIcon = document.getElementById("copy_icon_success");

@@ -33,7 +33,7 @@ export function calculateCard(params, tradeDate) {
   const remainingValue = totalValue / cycleDays[cycle] * remainingDays;
   if (!Number.isFinite(totalValue) || !Number.isFinite(remainingValue)) throw new Error('Amount too large');
   return { remainingDays, remainingValue: remainingValue.toFixed(2), totalValue: totalValue.toFixed(2),
-    expiry, trade: tradeDate, renewal: `${money.toFixed(2)} ${currency} / ${cycleNames[cycle]}`, rate: exchange.toFixed(4) };
+    expiry, trade: tradeDate, renewal: `${money.toFixed(2)} ${currency} / ${cycleNames[cycle]}`, rate: exchange.toFixed(exchange > 0 && exchange < 0.1 ? 6 : 4) };
 }
 
 export function today(timeZone) {
@@ -43,10 +43,13 @@ export function today(timeZone) {
 }
 
 export function createRatesService({ fetcher = fetch, sources = defaultSources, now = Date.now,
-  cacheMs = 6 * 60 * 60 * 1000 } = {}) {
+  cacheMs = 6 * 60 * 60 * 1000, maxAgeMs = 7 * 86400000 } = {}) {
   let cached, refreshAfter = 0, inFlight;
+  // Judge age by the provider's own date: a frozen upstream still answers 200.
+  const isFresh = date => now() - dateNumber(date) * 86400000 <= maxAgeMs;
+  const current = () => cached && isFresh(cached.last_updated_utc.slice(0, 10)) ? cached : { success: false };
   return async function getRates() {
-    if (now() < refreshAfter) return cached ?? { success: false };
+    if (now() < refreshAfter) return current();
     if (inFlight) return inFlight;
     inFlight = (async () => {
       for (const source of sources) {
@@ -54,7 +57,7 @@ export function createRatesService({ fetcher = fetch, sources = defaultSources, 
           const response = await fetcher(source, { signal: AbortSignal.timeout(5000) });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const data = await response.json();
-          dateNumber(data.date ?? '');
+          if (!isFresh(data.date ?? '')) throw new Error('Stale currency data');
           const rates = {};
           for (const code of currencies) {
             const quoted = data.cny?.[code.toLowerCase()];
@@ -65,11 +68,11 @@ export function createRatesService({ fetcher = fetch, sources = defaultSources, 
           refreshAfter = now() + cacheMs;
           return cached;
         } catch {
-          // Try the independent fallback; never label static values as live rates.
+          // Try the second mirror; never label static values as live rates.
         }
       }
       refreshAfter = now() + 60000;
-      return cached ?? { success: false };
+      return current();
     })();
     try { return await inFlight; } finally { inFlight = undefined; }
   };
