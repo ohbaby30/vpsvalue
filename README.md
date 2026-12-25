@@ -35,6 +35,7 @@ docker compose up -d --build
 - 年付周期按 365.25 天，其他周期按比例或倍数折算。
 - 到期当天计入剩余天数，不对剩余价值设置总价上限。
 - 分享链接不包含用户选择的交易日期，SVG 卡片按生成当天计算。
+- 上游汇率日期超过 7 天时按获取失败处理。
 - 汇率获取失败时使用页面注明的备用估算值；汇率仅供折算参考。
 
 字体 Inter 与日期选择器 flatpickr 已随网页提供本地资源；其许可位于 `public/assets/`。汇率源为 [Currency API](https://github.com/fawazahmed0/exchange-api)，采用 CC0 数据，使用独立上游，不依赖参考站接口。

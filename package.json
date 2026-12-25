@@ -9,6 +9,6 @@
     "start": "node server.mjs"
   },
   "devDependencies": {
-    "wrangler": "4.147.0"
+    "wrangler": "4.177.0"
   }
 }
