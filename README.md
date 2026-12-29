@@ -4,7 +4,7 @@
 
 **零数据库、支持 Cloudflare Workers 免费托管与 Docker 部署的 VPS 剩余价值计算器**
 
-支持 11 种货币与 7 种付款周期 · 自动汇率与离线兜底 · 一键生成可直插论坛的票券风格 SVG 分享卡片
+支持 11 种货币与 7 种付款周期 · 自动汇率与离线兜底 · 一键生成可直接嵌入论坛的票券风格 SVG 分享卡片
 
 [功能特性](#功能特性) · [Cloudflare Workers + GitHub](#cloudflare-workers--github) · [Docker Compose](#docker-compose) · [计算规则](#计算规则)
 
