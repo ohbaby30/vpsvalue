@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Syntax & Basic Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check MJS script syntax
+        run: |
+          for file in *.mjs; do
+            echo "Checking $file"
+            node --check "$file"
+          done
+
+      - name: Run basic asset and runtime checks
+        run: |
+          node --input-type=module <<'EOF'
+          import assert from 'node:assert/strict';
+          import { readFile } from 'node:fs/promises';
+          import vm from 'node:vm';
+          import { calculateCard } from './calculator.mjs';
+          import { createServer } from './server.mjs';
+          import { createWorker } from './worker-handler.mjs';
+
+          // 1. Validate package.json and required runtime files
+          const pkg = JSON.parse(await readFile('./package.json', 'utf8'));
+          assert.equal(pkg.type, 'module');
+
+          const requiredFiles = ['card.svg', 'public/index.html', 'wrangler.jsonc', 'Dockerfile', 'compose.yml'];
+          for (const file of requiredFiles) {
+            const content = await readFile(file, 'utf8');
+            assert.ok(content.trim().length > 0, `${file} must not be empty`);
+          }
+
+          // 2. Check inline <script> syntax in public/index.html
+          const html = await readFile('./public/index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+          assert.ok(scripts.length > 0, 'public/index.html should contain at least one <script> block');
+          for (const [index, match] of scripts.entries()) {
+            new vm.Script(match[1], { filename: `public/index.html#script-${index + 1}` });
+          }
+
+          // 3. Smoke-test core calculator logic
+          const params = new URLSearchParams({
+            amount: '10',
+            rate: '7.2',
+            currency: 'USD',
+            cycle: 'annually',
+            expiry: '2027-01-10',
+          });
+          const result = calculateCard(params, '2027-01-01');
+          assert.equal(result.remainingDays, 10);
+          assert.ok(Number(result.remainingValue) > 0);
+
+          assert.throws(() => calculateCard(new URLSearchParams({
+            amount: '-10',
+            rate: '7.2',
+            currency: 'USD',
+            cycle: 'annually',
+            expiry: '2027-01-10',
+          }), '2027-01-01'));
+
+          assert.throws(() => calculateCard(new URLSearchParams({
+            amount: '10',
+            rate: '7.2',
+            currency: 'USD',
+            cycle: 'annually',
+            expiry: '2027-02-30',
+          }), '2027-01-01'));
+
+          // 4. Smoke-test Worker and Node server factories
+          const cardTemplate = await readFile('./card.svg', 'utf8');
+          const worker = createWorker({ cardTemplate, currentDate: () => '2027-01-01' });
+
+          const healthRes = await worker.fetch(new Request('https://example.com/health'));
+          assert.equal(healthRes.status, 200);
+          assert.equal(await healthRes.text(), '{"ok":true}');
+
+          const cardRes = await worker.fetch(
+            new Request(`https://example.com/card?${params.toString()}`)
+          );
+          assert.equal(cardRes.status, 200);
+          const svg = await cardRes.text();
+          assert.ok(svg.includes('<svg'), 'card response must contain <svg');
+          assert.ok(!/\{\{\w+\}\}/.test(svg), 'rendered SVG must not contain unresolved placeholders');
+
+          const badCardRes = await worker.fetch(new Request('https://example.com/card?amount=-1'));
+          assert.equal(badCardRes.status, 400);
+
+          const server = createServer({ currentDate: () => '2027-01-01' });
+          assert.equal(typeof server.listen, 'function');
+
+          console.log('All basic checks passed.');
+          EOF
